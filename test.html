@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ならべて100 テスト用の机</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Yu Gothic','Meiryo',sans-serif;background:#E9EAEE;color:#1B2B3A;padding:12px 14px 20px}
+h1{font-size:17px}
+.lead{font-size:13px;margin:2px 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.bar button{font:inherit;font-size:14px;font-weight:700;padding:7px 14px;border-radius:8px;border:2px solid #1B2B3A;background:#fff;color:#1B2B3A;cursor:pointer}
+.bar button.main{background:#1B2B3A;color:#fff}
+.bar button:disabled{opacity:.35;cursor:default}
+.bar .sep{width:1px;height:26px;background:#9aa;margin:0 4px}
+#status{font-size:13px;margin:4px 0 10px;min-height:1.5em}
+#grid{display:grid;gap:10px}
+#teacher{max-width:860px;margin-bottom:12px}
+.fw{position:relative;overflow:hidden;border-radius:10px;box-shadow:0 4px 14px rgba(27,43,58,.25);background:#17154D}
+.fw iframe{position:absolute;left:0;top:0;width:1180px;height:820px;border:0;transform-origin:0 0;display:block}
+.cap{font-size:12px;font-weight:700;margin-top:3px}
+</style>
+</head>
+<body>
+<h1>ならべて100 テスト用の机</h1>
+<p class="lead">先生の画面と 子どもの iPad を ならべて、通しで動かすためのページ。進行は 先生の画面のボタンで。データはこのブラウザの中だけ。</p>
+<div class="bar">
+  <button id="b-auto" class="main">子どもの名前を自動で入れる</button>
+  <button id="b-n4">4台</button>
+  <button id="b-n6">6台</button>
+  <span class="sep"></span>
+  <button id="b-new">全部消して 最初から</button>
+</div>
+<p id="status"></p>
+<div id="teacher"><div class="fw"><iframe src="about:blank" title="先生の画面"></iframe></div><p class="cap">先生の画面（admin.html）</p></div>
+<div id="grid"></div>
+<script>window.NB_FORCE_TEST = !/[?&]fb=1/.test(location.search); // ふだんはテストモード。test.html?fb=1 のときだけ 本物の Firebase</script>
+<script src="js/firebase-config.js?v=3"></script>
+<script src="js/store.js?v=3"></script>
+<script src="js/game.js?v=3"></script>
+<script>
+(function () {
+  const st = window.NBStore, NB = window.NB;
+  const NAMES = ['みお', 'りく', 'はると', 'ゆい', 'そうた', 'あかり'];
+  const PHASE = { lobby: '待ち合い', play: '話し合い中', reveal: '答え合わせ', move: '席がえ中', end: 'おわり' };
+  const grid = document.getElementById('grid'), status = document.getElementById('status');
+  const FB = st.mode === 'firebase', MODE = FB ? '' : '&mode=test';
+  if (FB) {
+    document.querySelector('.lead').textContent = '本物の Firebase に つないでいます（test.html?fb=1）。先生の画面は パスワードで入る。全部消すのは 先生の画面のボタンで。';
+    document.getElementById('b-new').hidden = true;
+  }
+  let count = Number(new URLSearchParams(location.search).get('n')) || 4;
+  let game = null, rooms = {}, players = {};
+
+  function build(auto) {
+    grid.innerHTML = '';
+    grid.style.gridTemplateColumns = 'repeat(' + (count > 4 ? 3 : 2) + ',minmax(0,1fr))';
+    for (let i = 0; i < count; i++) {
+      const room = i < count / 2 ? 1 : 2;
+      const src = 'index.html?v=4' + MODE + '&u=' + (i + 1) + (auto ? '&name=' + encodeURIComponent(NAMES[i]) + '&room=' + room : '');
+      const cell = document.createElement('div');
+      cell.innerHTML = '<div class="fw"><iframe src="' + src + '" title="' + (i + 1) + '台目"></iframe></div><p class="cap">' + (i + 1) + '台目</p>';
+      grid.appendChild(cell);
+    }
+    fit();
+  }
+  function fit() {
+    document.querySelectorAll('.fw').forEach(function (fw) {
+      const s = fw.clientWidth / 1180;
+      fw.style.height = (820 * s) + 'px';
+      fw.firstElementChild.style.transform = 'scale(' + s + ')';
+    });
+  }
+  function paint() {
+    const g = Object.assign({}, NB.DEFAULTS, game || {});
+    const rs = Object.keys(rooms || {}).filter(function (r) { return Array.isArray(rooms[r].order); })
+      .map(function (r) { return r + '班 ' + (rooms[r].result ? (rooms[r].result === 'ok' ? '成功' : 'ざんねん') : rooms[r].decided ? '決定ずみ' : '話し合い中') + '（' + (rooms[r].score || 0) + '点）'; });
+    status.textContent = 'いま：' + (PHASE[g.phase] || g.phase) + '／' + g.round + '問目／入っている子 ' + Object.keys(players || {}).length + '人'
+      + (g.topic && g.phase !== 'lobby' ? '／お題「' + g.topic.text + '」' : '') + (rs.length ? '／' + rs.join('・') : '')
+      + (g.winners ? '／優勝 ' + g.winners.join('・') + '班' : '');
+  }
+  const act = function (id, fn) { document.getElementById(id).addEventListener('click', fn); };
+  act('b-new', async function () { await NB.gm.newGame(); build(false); });
+  act('b-auto', function () { build(true); });
+  act('b-n4', function () { count = 4; build(false); });
+  act('b-n6', function () { count = 6; build(false); });
+  st.init();
+  st.on('game', function (v) { game = v; paint(); });
+  st.on('rooms', function (v) { rooms = v || {}; paint(); });
+  st.on('players', function (v) { players = v || {}; paint(); });
+  window.addEventListener('resize', fit);
+  // この机では、先生の画面はパスコードなしで開く（同じタブの中だけの しるし）
+  try { sessionStorage.setItem('nb100.admin', '1'); } catch (e) { /* 何もしない */ }
+  document.querySelector('#teacher iframe').src = FB ? 'admin.html' : 'admin.html?mode=test';
+  build(false);
+})();
+</script>
+</body>
+</html>

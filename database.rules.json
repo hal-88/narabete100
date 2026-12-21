@@ -1,0 +1,95 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "n100": {
+      "game": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'"
+      },
+      "topics": {
+        ".read": "auth != null && auth.token.email === 'sensei@example.com'",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'"
+      },
+      "history": {
+        ".read": "auth != null && auth.token.email === 'sensei@example.com'",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'"
+      },
+      "players": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "auth.token.email === 'sensei@example.com' || newData.hasChildren(['name', 'room'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 6"
+          },
+          "room": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6"
+          },
+          "prev": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6"
+          },
+          "online": {
+            ".validate": "newData.isBoolean()"
+          },
+          "arrived": {
+            ".validate": "newData.isBoolean()"
+          },
+          "joinedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "rooms": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'",
+        "$r": {
+          ".write": "auth != null && newData.exists() && data.child('names').child(auth.uid).exists()",
+          "order": {
+            "$i": {
+              ".validate": "newData.isString() && newData.val().length <= 128"
+            }
+          },
+          "names": {
+            "$uid": {
+              ".validate": "newData.isString() && newData.val().length <= 6 && (auth.token.email === 'sensei@example.com' || newData.val() === data.val())"
+            }
+          },
+          "decided": {
+            ".validate": "newData.isBoolean() && (auth.token.email === 'sensei@example.com' || data.val() !== true || newData.val() === true)"
+          },
+          "auto": {
+            ".validate": "newData.isBoolean()"
+          },
+          "score": {
+            ".validate": "newData.isNumber() && (auth.token.email === 'sensei@example.com' || newData.val() === data.val())"
+          },
+          "result": {
+            ".validate": "(newData.val() === 'ok' || newData.val() === 'ng') && (auth.token.email === 'sensei@example.com' || newData.val() === data.val())"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "hands": {
+        ".read": "auth != null && auth.token.email === 'sensei@example.com'",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'",
+        "$r": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+          }
+        }
+      },
+      "reveal": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'sensei@example.com'"
+      }
+    }
+  }
+}
