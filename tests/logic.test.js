@@ -175,4 +175,61 @@ assert.strictEqual(NB.timeLeft({ startAt: 1000, duration: 120, pausedLeft: 45000
   assert.strictEqual(NB.fromDb(false), false);
 }
 
-console.log('ルールのテスト：ぜんぶ通った');
+// ---- 先生が子どもを動かす・出す（かんたんな にせのデータおき場で確かめる） ----
+function fakeStore(data) {
+  const parts = p => String(p).split('/').filter(Boolean);
+  const pick = p => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), data);
+  const put = (p, v) => {
+    const ks = parts(p); let o = data;
+    ks.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; });
+    if (v === null) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v;
+  };
+  const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
+  return {
+    data: data, now: () => 1000,
+    get: async p => clone(pick(p)),
+    set: async (p, v) => put(p, v),
+    update: async (p, vals) => Object.keys(vals).forEach(k => put((p ? p + '/' : '') + k, vals[k]))
+  };
+}
+const kid = (name, room, more) => Object.assign({ name: name, room: room, online: true, arrived: true }, more || {});
+
+(async () => {
+  // じゅんび：動かせる・いっぱいの班と同じ名前の班には動かせない・出せる
+  let s = fakeStore({ game: { phase: 'lobby', roomCount: 3 }, players: {
+    a: kid('あ', 1), b: kid('い', 1), c: kid('あ', 2),
+    f1: kid('1', 3), f2: kid('2', 3), f3: kid('3', 3), f4: kid('4', 3), f5: kid('5', 3) } });
+  globalThis.NBStore = s;
+  assert.deepStrictEqual(await NB.gm.movePlayer('b', 2), { ok: true });
+  assert.strictEqual(s.data.players.b.room, 2);
+  assert.strictEqual(s.data.players.b.arrived, true, 'じゅんびでは「着いた」のまま');
+  assert.strictEqual(s.data.players.b.prev, undefined);
+  assert.strictEqual((await NB.gm.movePlayer('a', 3)).reason, 'full');
+  assert.strictEqual((await NB.gm.movePlayer('a', 2)).reason, 'dup');
+  assert.strictEqual((await NB.gm.movePlayer('a', 4)).reason, 'room', '班の数より大きい番号');
+  assert.strictEqual((await NB.gm.movePlayer('zzz', 2)).reason, 'gone');
+  assert.strictEqual(s.data.players.a.room, 1, 'ことわられたら元のまま');
+  assert.deepStrictEqual(await NB.gm.movePlayer('a', 1), { ok: true }, '同じ班は何もしない');
+  assert.deepStrictEqual(await NB.gm.removePlayer('c'), { ok: true });
+  assert.strictEqual(s.data.players.c, undefined);
+  assert.deepStrictEqual(await NB.gm.movePlayer('a', 2), { ok: true }, '同じ名前の子がいなくなれば動かせる');
+
+  // 席がえ中：着いていた子は「いまの班」を prev に入れて、もう1回「着いたよ」。まだの子は prev そのまま
+  s = fakeStore({ game: { phase: 'move', roomCount: 3 }, players: {
+    a: kid('あ', 1, { prev: 3 }), b: kid('い', 2, { prev: 1, arrived: false }) } });
+  globalThis.NBStore = s;
+  await NB.gm.movePlayer('a', 2);
+  assert.deepStrictEqual([s.data.players.a.room, s.data.players.a.prev, s.data.players.a.arrived], [2, 1, false]);
+  await NB.gm.movePlayer('b', 3);
+  assert.deepStrictEqual([s.data.players.b.room, s.data.players.b.prev, s.data.players.b.arrived], [3, 1, false]);
+
+  // 話し合い・答え合わせ・おわりでは動かせない・出せない
+  for (const phase of ['play', 'reveal', 'end']) {
+    s = fakeStore({ game: { phase: phase, roomCount: 3 }, players: { a: kid('あ', 1) } });
+    globalThis.NBStore = s;
+    assert.strictEqual((await NB.gm.movePlayer('a', 2)).reason, 'phase', phase);
+    assert.strictEqual((await NB.gm.removePlayer('a')).reason, 'phase', phase);
+    assert.strictEqual(s.data.players.a.room, 1);
+  }
+  console.log('ルールのテスト：ぜんぶ通った');
+})().catch(e => { console.error(e); process.exit(1); });

@@ -39,6 +39,7 @@
   }
   function render() {
     queued = false;
+    soundWatch();
     const next = whichScreen();
     if (next !== screen) {
       if (view && view.destroy) view.destroy();
@@ -55,6 +56,69 @@
     Promise.resolve().then(render);
   }
 
+  // ---------- 効果音（先生の画面だけ。電子黒板のスピーカーから1つだけ鳴らす。音のファイルは使わず その場で作る） ----------
+  const SND_KEY = 'nb100.sound';
+  let actx = null, soundOn = true;
+  try { soundOn = localStorage.getItem(SND_KEY) !== '0'; } catch (e) { /* 何もしない */ }
+  function audio() {
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      actx = new AC();
+    }
+    if (actx.state === 'suspended') actx.resume().catch(() => { /* 何もしない */ });
+    return actx;
+  }
+  // ブラウザは、画面を1回おすまで音を出せない。どこかをおしたら音の準備をする
+  document.addEventListener('pointerdown', () => { if (soundOn) audio(); }, true);
+  // notes：[高さ（Hz）, 始まり（秒）, 長さ（秒）] のならび
+  function tones(notes, type, vol) {
+    if (!soundOn) return;
+    const c = audio();
+    if (!c) return;
+    const t0 = c.currentTime + 0.03;
+    notes.forEach(n => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'triangle';
+      o.frequency.value = n[0];
+      g.gain.setValueAtTime(0.0001, t0 + n[1]);
+      g.gain.exponentialRampToValueAtTime(vol || 0.3, t0 + n[1] + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+      o.connect(g); g.connect(c.destination);
+      o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.05);
+    });
+  }
+  const SND = {
+    start: () => tones([[523, 0, .18], [659, .15, .18], [784, .3, .18], [1047, .45, .6]]),            // スタート
+    ten: () => tones([[880, 0, .14], [880, .22, .14]], 'sine', .25),                                  // 残り10秒
+    tick: () => tones([[660, 0, .1]], 'sine', .2),                                                    // 3・2・1
+    up: () => tones([[784, 0, .2], [587, .22, .2], [392, .44, .7]]),                                  // 時間切れ
+    ok: () => tones([[659, 0, .15], [784, .14, .15], [1047, .28, .15], [1319, .42, .6]]),             // 成功
+    ng: () => tones([[392, 0, .3], [311, .32, .7]], 'sine', .28),                                     // ざんねん
+    win: () => tones([[523, 0, .16], [523, .17, .16], [523, .34, .16], [698, .51, .34], [659, .87, .16], [698, 1.04, .16], [784, 1.21, .9],
+      [392, .51, .34], [523, 1.21, .9]])                                                              // 優勝
+  };
+  const SND_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5z" fill="currentColor"/><path class="wave" d="M16 9a4.2 4.2 0 010 6M18.6 6.4a8 8 0 010 11.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="mute" d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const sndBtn = () => `<button type="button" class="btn-s snd-toggle${soundOn ? '' : ' off'}">${SND_ICON}<span>${soundOn ? '音 あり' : '音 なし'}</span></button>`;
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('.snd-toggle')) return;
+    soundOn = !soundOn;
+    try { localStorage.setItem(SND_KEY, soundOn ? '1' : '0'); } catch (e2) { /* 何もしない */ }
+    document.querySelectorAll('.snd-toggle').forEach(b => {
+      b.classList.toggle('off', !soundOn);
+      b.querySelector('span').textContent = soundOn ? '音 あり' : '音 なし';
+    });
+    if (soundOn) SND.tick();
+  });
+  // 「スタート」の音：新しい問題が始まったときだけ（画面を開いたとき・読みこみ直しでは鳴らさない）
+  let sndRound = null;
+  function soundWatch() {
+    if (!S.ready || !st.isAdmin()) return;
+    const g = game(), key = g.phase === 'play' ? g.stage + '-' + g.round : '';
+    if (sndRound !== null && key && key !== sndRound) SND.start();
+    sndRound = key;
+  }
+
   // ---------- たしかめの小さい窓（おしまちがい防止） ----------
   function ask(text, okLabel) {
     return new Promise(resolve => {
@@ -68,6 +132,39 @@
       ov.querySelector('.yes').addEventListener('click', () => done(true));
       document.body.appendChild(ov);
     });
+  }
+  // ---------- 子どもを動かす・出す窓（じゅんび・席がえ中で、名前をおすと開く） ----------
+  function kidBox(u) {
+    const p = S.players[u];
+    if (!p || !p.name || document.querySelector('.ov')) return;
+    const ov = document.createElement('div');
+    ov.className = 'ov';
+    const rooms = roomList().map(r => {
+      const n = NB.membersOf(S.players, r).length, now = Number(p.room) === r;
+      const full = !now && n >= NB.MAX_ROOM;
+      return `<button type="button" class="btn-s${now ? ' now' : ''}" data-r="${r}"${now || full ? ' disabled' : ''}><b><span class="num">${r}</span>班</b><small>${now ? 'いま ここ' : full ? 'いっぱい' : n + '人'}</small></button>`;
+    }).join('');
+    ov.innerHTML = `<div class="ask kid"><p><b>${esc(p.name)}</b> さんを どの 班に しますか？</p>
+      <div class="kid-rooms">${rooms}</div><p class="kid-err"></p>
+      <div class="ask-btns"><button type="button" class="btn-s no">とじる</button>
+        <button type="button" class="btn-s out">班から 出す</button></div></div>`;
+    const WHY = { full: 'その 班は いっぱいです', dup: 'その 班に 同じ 名前の 人が います', phase: 'いまは 動かせません', gone: 'もう いません' };
+    const run = async job => {
+      let r;
+      try { r = await job(); } catch (e) { console.warn(e); r = { ok: false }; }
+      if (r && r.ok) ov.remove(); else ov.querySelector('.kid-err').textContent = WHY[r && r.reason] || 'うまく いきませんでした';
+    };
+    ov.querySelector('.no').addEventListener('click', () => ov.remove());
+    ov.querySelector('.out').addEventListener('click', () => run(() => gm.removePlayer(u)));
+    ov.querySelector('.kid-rooms').addEventListener('click', e => {
+      const b = e.target.closest('button[data-r]');
+      if (b && !b.disabled) run(() => gm.movePlayer(u, Number(b.dataset.r)));
+    });
+    document.body.appendChild(ov);
+  }
+  // 名前（data-u つき）をおしたら窓を開く
+  function kidTap(host) {
+    host.addEventListener('click', e => { const t = e.target.closest('[data-u]'); if (t) kidBox(t.dataset.u); });
   }
   async function resetAll() {
     if (!await ask('子ども・点・班を ぜんぶ 消します。お題は のこります。', '全部 消す')) return;
@@ -189,7 +286,7 @@
     ov.className = 'ov';
     ov.innerHTML = `
       <div class="sheet">
-        <header><h2>お題・設定</h2><button type="button" class="btn-s close">とじる</button></header>
+        <header><h2>お題・設定</h2>${sndBtn()}<button type="button" class="btn-s close">とじる</button></header>
         <div class="sheet-body">
           <div class="col"><h3>お題</h3><div class="tp-host"></div></div>
           <div class="col side"><h3>設定</h3><div class="set-host"></div>
@@ -246,12 +343,12 @@
     app.innerHTML = `
       <section class="scr ad prep">
         <header class="ad-head"><h1>じゅんび</h1><p class="sub">子どもが 入るのを まって、スタートを おす</p>
-          <button type="button" class="btn-s reset">全部 消して 最初から</button></header>
+          ${sndBtn()}<button type="button" class="btn-s reset">全部 消して 最初から</button></header>
         <div class="prep-body">
           <div class="box topics"><h2>お題</h2><div class="tp-host"></div></div>
           <div class="prep-right">
             <div class="box"><h2>設定</h2><div class="set-host"></div></div>
-            <div class="box"><h2>入っている 人<span class="cnt"></span></h2><div class="mini"></div></div>
+            <div class="box"><h2>入っている 人<span class="cnt"></span><span class="tip">名前を おすと 班を 変えられます</span></h2><div class="mini"></div></div>
             <div class="startbox"><p class="note"></p><button type="button" class="btn btn-lemon start">お題を 出して スタート</button></div>
           </div>
         </div>
@@ -260,14 +357,18 @@
     const tp = topicEditor(q('.tp-host')), set = settingsBox(q('.set-host'));
     q('.reset').addEventListener('click', resetAll);
     q('.start').addEventListener('click', () => gm.startRound());
+    kidTap(q('.mini'));
     function update() {
       tp.update(); set.update();
       let total = 0, h = '';
       roomList().forEach(r => {
         const mem = NB.membersOf(S.players, r);
         total += mem.length;
-        h += `<div class="mr${mem.length ? '' : ' none'}${mem.length === 1 ? ' warn' : ''}"><p><b><span class="num">${r}</span>班</b><span>${mem.length}人</span></p>
-          <small>${mem.map(m => `<i${m[1].online === false ? ' class="off"' : ''}>${esc(m[1].name)}</i>`).join('')}</small></div>`;
+        // 名前の合計の長さで字の大きさを変える（半角は 0.6 文字ぶん）
+        const len = mem.reduce((n, m) => n + [...String(m[1].name)].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0), 0);
+        const fit = len > 25 ? ' class="l2"' : len > 21 ? ' class="l1"' : '';
+        h += `<div class="mr${mem.length ? '' : ' none'}${mem.length === 1 ? ' warn' : ''}"><b><span class="num">${r}</span>班</b>
+          <small${fit}>${mem.map(m => `<i data-u="${esc(m[0])}"${m[1].online === false ? ' class="off"' : ''}>${esc(m[1].name)}</i>`).join('')}</small><span>${mem.length}人</span></div>`;
       });
       put(q('.mini'), h);
       q('.cnt').textContent = total + '人';
@@ -314,7 +415,7 @@
     q('.main').addEventListener('click', () => gm.reveal());
     q('.panel-open').addEventListener('click', openPanel);
     q('.seat').addEventListener('click', () => doSeat(true));
-    let ready = false;
+    let ready = false, lastSec = null;
     function update() {
       const g = game();
       q('.lbl').textContent = label();
@@ -343,6 +444,12 @@
       const g = game();
       const left = NB.timeLeft(g, st.now()), paused = g.pausedLeft != null;
       q('.t').textContent = fmt(left);
+      // 音：残り10秒・3・2・1・時間切れ（止めている間と、開いた直後は鳴らさない）
+      const sec = Math.ceil(left / 1000);
+      if (!paused && lastSec !== null && sec < lastSec) {
+        if (sec <= 0) SND.up(); else if (sec <= 3) SND.tick(); else if (sec <= 10 && lastSec > 10) SND.ten();
+      }
+      lastSec = sec;
       ringFg.style.strokeDasharray = (clamp(left / (g.duration * 1000), 0, 1) * CIRC) + ' ' + CIRC;
       ringBox.classList.toggle('hot', left <= 10000);
       q('.pz').hidden = !paused;
@@ -374,6 +481,7 @@
       </section>`;
     const q = s => app.querySelector(s);
     const hasWin = () => (game().winners || []).length > 0;
+    let wasDone = null;
     q('.main').addEventListener('click', () => (hasWin() ? gm.seatChange() : gm.startRound()));
     q('.seat').addEventListener('click', () => doSeat(true));
     q('.fin').addEventListener('click', doEnd);
@@ -412,6 +520,12 @@
       });
       put(q('.tiles'), h);
       const win = hasWin(), nt = nextTopic();
+      // 音：全部めくれたとき（優勝 → 成功の班あり → 全部ざんねん の順でえらぶ）
+      if (wasDone === false && allDone) {
+        const anyOk = roomList().some(r => (S.rooms[r] || {}).result === 'ok');
+        if (win) SND.win(); else if (anyOk) SND.ok(); else SND.ng();
+      }
+      wasDone = allDone;
       q('.win').hidden = !(win && allDone);
       put(q('.win p'), win ? g.winners.map(r => `<span class="num">${r}</span>班`).join('<i>・</i>') : '');
       q('.main').textContent = win ? '席がえを する' : '次の お題';
@@ -430,12 +544,13 @@
           <button type="button" class="btn-s again">分け直す</button>
           <button type="button" class="btn-s panel-open">お題・設定</button></header>
         <div class="tiles wide"></div>
-        <footer><p class="note"></p><button type="button" class="btn btn-lemon start">お題を 出して スタート</button></footer>
+        <footer><p class="tip">名前を おすと 班を 変えられます</p><p class="note"></p><button type="button" class="btn btn-lemon start">お題を 出して スタート</button></footer>
       </section>`;
     const q = s => app.querySelector(s);
     q('.again').addEventListener('click', async () => { if (await ask('班を もう1回 分け直しますか？', '分け直す')) gm.seatChange(); });
     q('.panel-open').addEventListener('click', openPanel);
     q('.start').addEventListener('click', () => gm.startRound());
+    kidTap(q('.tiles'));
     function update() {
       const g = game();
       let h = '', all = 0, here = 0;
@@ -445,7 +560,7 @@
           all++;
           const off = m[1].online === false, yet = m[1].arrived === false;
           if (!off && !yet) here++;
-          return `<span class="nm${off ? ' off' : yet ? ' yet' : ''}${m[1].name.length >= 5 ? ' long' : ''}">${esc(m[1].name)}${off ? '<small>おやすみ</small>' : ''}</span>`;
+          return `<span data-u="${esc(m[0])}" class="nm${off ? ' off' : yet ? ' yet' : ''}${m[1].name.length >= 5 ? ' long' : ''}">${esc(m[1].name)}${off ? '<small>おやすみ</small>' : ''}</span>`;
         }).join('');
         h += `<div class="tile${mem.length ? '' : ' none'}"><h4><span class="num">${r}</span>班<span class="n">${mem.length}人</span></h4><div class="nms">${tags}</div></div>`;
       });

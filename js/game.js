@@ -321,6 +321,36 @@
     return { ok: true };
   }
 
+  // 先生が子どもを べつの班へ動かす・班から出す。
+  // できるのは「じゅんび」と「席がえ中」だけ（話し合い・答え合わせの最中は、配った数字とカードがずれるため）
+  async function movePlayer(uid, room) {
+    const game = await loadGame();
+    if (game.phase !== 'lobby' && game.phase !== 'move') return { ok: false, reason: 'phase' };
+    room = Number(room);
+    if (!(room >= 1 && room <= game.roomCount)) return { ok: false, reason: 'room' };
+    const players = (await st().get('players')) || {};
+    const p = players[uid];
+    if (!p || !p.name) return { ok: false, reason: 'gone' };
+    if (Number(p.room) === room) return { ok: true };
+    const mem = membersOf(players, room);
+    if (mem.length >= MAX_ROOM) return { ok: false, reason: 'full' };
+    if (mem.some(function (m) { return m[1].name === p.name; })) return { ok: false, reason: 'dup' };
+    const upd = { room: room };
+    if (game.phase === 'move') {
+      // 席がえ中：行き先が変わったので「着いたよ」をもう1回。もう着いていた子は、そこが「いま すわっている班」
+      if (p.arrived !== false) upd.prev = Number(p.room);
+      upd.arrived = false;
+    }
+    await st().update('players/' + uid, upd);
+    return { ok: true };
+  }
+  async function removePlayer(uid) {
+    const game = await loadGame();
+    if (game.phase !== 'lobby' && game.phase !== 'move') return { ok: false, reason: 'phase' };
+    await st().set('players/' + uid, null);
+    return { ok: true };
+  }
+
   // 設定：話し合いの時間（秒）・班の数・ゴールの点
   async function setSettings(patch) {
     const game = await loadGame();
@@ -389,6 +419,7 @@
     gm: {
       startRound: startRound, endEarly: endEarly, reveal: reveal, pause: pause, resume: resume, extend: extend,
       seatChange: seatChange, endGame: endGame, newGame: newGame, setSettings: setSettings,
+      movePlayer: movePlayer, removePlayer: removePlayer,
       addTopic: addTopic, removeTopic: removeTopic, moveTopic: moveTopic, addSampleTopics: addSampleTopics
     }
   };

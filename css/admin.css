@@ -79,13 +79,15 @@ button:disabled { opacity: .4; cursor: default; }
 .prep .topics { display: flex; flex-direction: column; }
 .prep .topics .tp-host { flex: 1; min-height: 0; }
 .prep-right { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-.mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.mr { height: clamp(84px, 12.7dvh, 104px); border-radius: 14px; background: rgba(255,255,255,.1); padding: 6px 10px; overflow: hidden; }
-.mr p { display: flex; align-items: baseline; justify-content: space-between; font-weight: 900; line-height: 1.15; }
-.mr p b { font-size: 19px; color: var(--lemon); }
-.mr p b .num { font-size: 28px; font-weight: 400; }
-.mr p > span { font-size: 18px; }
-.mr small { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+/* 入っている人：1班＝1行（名前が何人でも切れないように。長いときは字を小さくする l1・l2） */
+.mini { display: grid; gap: 5px; }
+.mr { height: clamp(26px, 3.85dvh, 32px); display: flex; align-items: center; gap: 8px; border-radius: 10px; background: rgba(255,255,255,.1); padding: 0 8px 0 10px; overflow: hidden; }
+.mr b { flex: none; width: 40px; font-size: 16px; font-weight: 900; line-height: 1; color: var(--lemon); white-space: nowrap; }
+.mr b .num { font-size: 24px; font-weight: 400; }
+.mr > span { flex: none; font-size: 13px; font-weight: 900; line-height: 1; opacity: .85; white-space: nowrap; }
+.mr small { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.mr small.l1 { font-size: 13px; gap: 6px; }
+.mr small.l2 { font-size: 12px; gap: 4px; }
 .mr small i { font-style: normal; white-space: nowrap; }
 .mr small i.off { opacity: .5; }
 .mr.none { opacity: .5; }
@@ -196,7 +198,7 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* ---------- 重ねて出す窓（お題・設定／たしかめ） ---------- */
 .ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 30px; background: rgba(10,8,50,.74); }
-.sheet { width: min(1060px, 100%); height: min(700px, 100%); display: flex; flex-direction: column; gap: 12px; border-radius: 30px; background: var(--night); border: 3px solid rgba(255,255,255,.3); padding: 18px 26px 24px; }
+.sheet { width: min(1060px, 100%); height: min(700px, calc(100dvh - 60px)); display: flex; flex-direction: column; gap: 12px; border-radius: 30px; background: var(--night); border: 3px solid rgba(255,255,255,.3); padding: 18px 26px 24px; }
 .sheet header { display: flex; align-items: center; justify-content: space-between; flex: none; }
 .sheet h2 { font-size: 30px; font-weight: 900; color: var(--lemon); }
 .sheet h3 { font-size: 22px; font-weight: 900; color: var(--lemon); margin-bottom: 8px; }
@@ -210,3 +212,26 @@ button:disabled { opacity: .4; cursor: default; }
 .ask-btns .btn-s { height: 76px; min-width: 210px; font-size: 26px; }
 
 @media (prefers-reduced-motion: reduce) { .win { animation: none; } }
+
+/* 子どもを動かす・出す窓 */
+.ad .tip { font-size: 14px; font-weight: 700; color: var(--lav); margin-left: auto; white-space: nowrap; }
+.mv footer .tip { margin-left: 0; font-size: 16px; }
+.mr small i[data-u], .mv .nm[data-u] { cursor: pointer; }
+.ask.kid { width: 720px; }
+.ask.kid p b { color: var(--lemon); }
+.kid-rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.kid-rooms .btn-s { height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; line-height: 1.1; }
+.kid-rooms .btn-s b { font-size: 24px; font-weight: 900; }
+.kid-rooms .btn-s b .num { font-size: 34px; font-weight: 400; }
+.kid-rooms .btn-s small { font-size: 16px; font-weight: 700; }
+.kid-rooms .btn-s.now { border-color: var(--lemon); color: var(--lemon); opacity: 1; }
+.kid-err { min-height: 30px; margin-top: 10px; font-size: 20px !important; color: var(--lemon); }
+.ask.kid .ask-btns { margin-top: 8px; }
+
+/* 音の あり・なし */
+.snd-toggle { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.snd-toggle .mute { display: none; }
+.snd-toggle.off { opacity: .6; }
+.snd-toggle.off .wave { display: none; }
+.snd-toggle.off .mute { display: inline; }
+.sheet header .snd-toggle { margin-left: auto; margin-right: 14px; }

@@ -36,9 +36,9 @@ h1{font-size:17px}
 <div id="teacher"><div class="fw"><iframe src="about:blank" title="先生の画面"></iframe></div><p class="cap">先生の画面（admin.html）</p></div>
 <div id="grid"></div>
 <script>window.NB_FORCE_TEST = !/[?&]fb=1/.test(location.search); // ふだんはテストモード。test.html?fb=1 のときだけ 本物の Firebase</script>
-<script src="js/firebase-config.js?v=3"></script>
-<script src="js/store.js?v=3"></script>
-<script src="js/game.js?v=3"></script>
+<script src="js/firebase-config.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script src="js/game.js?v=5"></script>
 <script>
 (function () {
   const st = window.NBStore, NB = window.NB;
@@ -58,7 +58,7 @@ h1{font-size:17px}
     grid.style.gridTemplateColumns = 'repeat(' + (count > 4 ? 3 : 2) + ',minmax(0,1fr))';
     for (let i = 0; i < count; i++) {
       const room = i < count / 2 ? 1 : 2;
-      const src = 'index.html?v=4' + MODE + '&u=' + (i + 1) + (auto ? '&name=' + encodeURIComponent(NAMES[i]) + '&room=' + room : '');
+      const src = 'index.html?v=5' + MODE + '&u=' + (i + 1) + (auto ? '&name=' + encodeURIComponent(NAMES[i]) + '&room=' + room : '');
       const cell = document.createElement('div');
       cell.innerHTML = '<div class="fw"><iframe src="' + src + '" title="' + (i + 1) + '台目"></iframe></div><p class="cap">' + (i + 1) + '台目</p>';
       grid.appendChild(cell);
